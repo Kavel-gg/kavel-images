@@ -1,0 +1,8 @@
+# PostgreSQL minors Kavel builds (one per supported major). The image tags are
+# :<minor> and :<major> (= the minor listed here). Keep in sync with
+# api/internal/databases/versions.go in the panel repository.
+15.20
+16.16
+17.12
+18.7
+19.0

@@ -1,0 +1,73 @@
+# Builds the Kavel PostgreSQL images (postgres/) for every minor in
+# postgres/versions, for amd64 and arm64, and pushes ghcr.io/kavel-gg/postgres:<minor>
+# and :<major>. Pushes only from main; on other branches the images are built
+# but not pushed.
+name: postgres
+
+on:
+  push:
+    paths:
+      - 'postgres/**'
+      - '.github/workflows/postgres.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  IMAGE: ghcr.io/kavel-gg/postgres
+
+jobs:
+  versions:
+    runs-on: ubuntu-latest
+    outputs:
+      minors: ${{ steps.list.outputs.minors }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: list
+        run: |
+          minors=$(grep -Ev '^\s*(#|$)' postgres/versions | jq -R . | jq -s -c .)
+          echo "minors=$minors" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: versions
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        minor: ${{ fromJSON(needs.versions.outputs.minors) }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: tags
+        run: |
+          minor='${{ matrix.minor }}'
+          echo "major=${minor%%.*}" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        if: github.ref == 'refs/heads/main'
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: postgres
+          platforms: linux/amd64,linux/arm64
+          build-args: PG_VERSION=${{ matrix.minor }}
+          pull: true
+          push: ${{ github.ref == 'refs/heads/main' }}
+          tags: |
+            ${{ env.IMAGE }}:${{ matrix.minor }}
+            ${{ env.IMAGE }}:${{ steps.tags.outputs.major }}
+          # source links the package to this (public) repository, so the package
+          # is public too and Wings can pull it without a login.
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.version=${{ matrix.minor }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          annotations: |
+            index:org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+          cache-from: type=gha,scope=postgres-${{ matrix.minor }}
+          cache-to: type=gha,mode=max,scope=postgres-${{ matrix.minor }}
