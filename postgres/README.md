@@ -29,7 +29,7 @@ major. A server runs `:<minor>` (Kavel sets the exact tag; see
 ## Building
 
 CI (`.github/workflows/postgres.yml`) builds every minor in `versions` on each
-push to `main` that touches `postgres/`, or by hand (Actions → postgres → Run
+push to the default branch that touches `postgres/`, or by hand (Actions → postgres → Run
 workflow), and pushes both tags. The package is linked to this repository
 (`org.opencontainers.image.source`), so it takes this repository's visibility.
 
